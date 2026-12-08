@@ -85,7 +85,8 @@ XML);
             $n = $i + 1;
             $types .= '<Override PartName="/xl/worksheets/sheet' . $n . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
             $rels .= '<Relationship Id="rId' . $n . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' . $n . '.xml"/>';
-            $name = htmlspecialchars(mb_substr(preg_replace('/[\\\/\?\*\[\]:]/', ' ', $sh['name']), 0, 31), ENT_XML1 | ENT_QUOTES, 'UTF-8');
+            $safeName = str_replace(['\\', '/', '?', '*', '[', ']', ':'], ' ', $sh['name']);
+            $name = htmlspecialchars(mb_substr($safeName, 0, 31), ENT_XML1 | ENT_QUOTES, 'UTF-8');
             $wb .= '<sheet name="' . $name . '" sheetId="' . $n . '" r:id="rId' . $n . '"/>';
             $x = '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>';
             foreach (array_merge([$sh['headers']], $sh['rows']) as $r => $row) {
