@@ -77,6 +77,7 @@
             <h2 class="text-lg font-black">Isi file yang akan diunduh</h2>
             <ul class="space-y-2 text-sm text-slate-600 dark:text-slate-300">
                 <li><span class="font-bold">Log Interaksi Kuis</span> — tiap aksi siswa per soal (mulai, pilih jawaban, revisi, minta hint, submit) dari modul interaction logger.</li>
+                <li><span class="font-bold">Log Bantuan Scaffolding</span> — satu baris per respons bantuan (teks hint/pertanyaan Socratic, sumber rule/llm, level), dengan jawaban siswa sebelum &amp; sesudah bantuan. Lihat catatan "Jenis Baris" dan "Sumber" di sheet ini sebelum menghitung jumlah interaksi/panggilan LLM — ada nuansa cache dan multi-baris per rangkaian Socratic yang perlu diperhatikan (lihat komentar di LearningLogExportController::sheetScaffoldingLog()).</li>
                 <li><span class="font-bold">Submission PrePost</span> &amp; <span class="font-bold">Jawaban PrePost Detail</span> — hasil pretest/posttest writing &amp; speaking, termasuk skor rubric dan feedback per soal.</li>
                 <li><span class="font-bold">Latihan Writing</span> &amp; <span class="font-bold">Latihan Speaking</span> — jawaban latihan per lesson (bukan pretest/posttest) beserta skor dan feedback AI.</li>
                 <li><span class="font-bold">Progress Lesson</span> — status selesai/belum tiap lesson per siswa.</li>

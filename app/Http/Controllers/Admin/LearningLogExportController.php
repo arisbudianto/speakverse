@@ -20,13 +20,18 @@ use Illuminate\View\View;
  *
  * Sheet yang diekspor:
  * 1. Log Interaksi Kuis   — learning_events (Modul 1 Interaction Logger)
- * 2. Submission Pretest/Posttest — assessment_submissions (writing & speaking)
- * 3. Jawaban Pretest/Posttest (Detail) — assessment_answers
- * 4. Latihan Writing (Lesson) — writing_submissions
- * 5. Latihan Speaking (Lesson) — speaking_submissions
- * 6. Progress Lesson — user_lesson_progress
- * 7. Poin & Badge (Gamifikasi) — gamification_transactions
- * 8. Ringkasan — metadata filter & jumlah baris tiap sheet
+ * 2. Log Bantuan Scaffolding — learning_events event_type=hint_request,
+ *    satu baris per respons bantuan (lihat sheetScaffoldingLog() untuk
+ *    definisi "interaksi" dan kenapa jumlah source=llm adalah PERKIRAAN,
+ *    bukan angka pasti pemanggilan API — cache lintas-siswa di
+ *    ScaffoldingEngine tidak tercatat eksplisit di DB manapun).
+ * 3. Submission Pretest/Posttest — assessment_submissions (writing & speaking)
+ * 4. Jawaban Pretest/Posttest (Detail) — assessment_answers
+ * 5. Latihan Writing (Lesson) — writing_submissions
+ * 6. Latihan Speaking (Lesson) — speaking_submissions
+ * 7. Progress Lesson — user_lesson_progress
+ * 8. Poin & Badge (Gamifikasi) — gamification_transactions
+ * 9. Ringkasan — metadata filter & jumlah baris tiap sheet
  */
 class LearningLogExportController extends Controller
 {
@@ -78,6 +83,7 @@ class LearningLogExportController extends Controller
 
         $sheets = [];
         $sheets[] = $this->sheetInteractionLog($studentIds, $from, $to);
+        $sheets[] = $this->sheetScaffoldingLog($studentIds, $from, $to);
         $sheets[] = $this->sheetAssessmentSubmissions($studentIds, $from, $to);
         $sheets[] = $this->sheetAssessmentAnswers($studentIds, $from, $to);
         $sheets[] = $this->sheetWritingPractice($studentIds, $from, $to);
@@ -145,6 +151,124 @@ class LearningLogExportController extends Controller
         return [
             'name' => 'Log Interaksi Kuis',
             'headers' => ['ID', 'Waktu', 'Nama Siswa', 'Sekolah', 'Kelas', 'Paralel', 'Sesi Kuis', 'Lesson', 'Skill', 'Tipe Event', 'ID Soal', 'Jawaban Dipilih', 'Benar?', 'Level Hint', 'Response (ms)', 'Percobaan ke-', 'Kode Error', 'Confidence Error', 'Classifier'],
+            'rows' => $rows, 'total' => $total, 'truncated' => $total > self::MAX_ROWS,
+        ];
+    }
+
+    /**
+     * Log Bantuan Scaffolding — satu baris per event hint_request.
+     *
+     * CATATAN DEFINISI "INTERAKSI" (penting untuk rekonsiliasi angka
+     * proposal — lihat ScaffoldingEngine & InteractionLogger):
+     * - Kolom 'Jenis Baris' membedakan hint_text_shown (level 1-2),
+     *   socratic_question_shown (level 3, 1 baris per langkah),
+     *   socratic_mini_answer (jawaban mini siswa, BUKAN bantuan baru),
+     *   dan socratic_complete (penanda selesai, tanpa konten baru).
+     *   Kalau mau hitung "jumlah interaksi scaffolding" tanpa overcount
+     *   rangkaian Socratic, filter ke 'hint_text_shown' ATAU
+     *   'socratic_question_shown' saja.
+     * - Kolom 'Sumber' (rule/llm) menandai apakah ScaffoldingEngine
+     *   memakai LLM atau fallback template. ScaffoldingEngine meng-
+     *   cache hasil per (soal+level+error_code+band CEFR) LINTAS
+     *   SISWA selama siswa itu belum pernah dapat hint teks untuk
+     *   soal itu — cache hit TIDAK dibedakan dari pemanggilan API
+     *   baru di kolom manapun. Jadi jumlah baris 'llm' adalah PERKIRAAN
+     *   batas atas, bukan jumlah pasti pemanggilan API ke provider LLM.
+     * - 'Jawaban Sebelum Bantuan' & 'Jawaban/Tindakan Sesudah' diambil
+     *   dari event select/revise terdekat sebelum/sesudah baris hint
+     *   ini pada (quiz_session_id, question_id) yang sama.
+     */
+    private function sheetScaffoldingLog(?array $studentIds, ?Carbon $from, ?Carbon $to): array
+    {
+        $priorAnswer = function ($q) {
+            $q->select('pe.selected_answer')
+                ->from('learning_events as pe')
+                ->whereColumn('pe.quiz_session_id', 'h.quiz_session_id')
+                ->whereColumn('pe.question_id', 'h.question_id')
+                ->whereIn('pe.event_type', ['select', 'revise'])
+                ->whereColumn('pe.created_at', '<=', 'h.created_at')
+                ->orderByDesc('pe.id')->limit(1);
+        };
+        $priorCorrect = function ($q) {
+            $q->select('pe.is_correct')
+                ->from('learning_events as pe')
+                ->whereColumn('pe.quiz_session_id', 'h.quiz_session_id')
+                ->whereColumn('pe.question_id', 'h.question_id')
+                ->whereIn('pe.event_type', ['select', 'revise'])
+                ->whereColumn('pe.created_at', '<=', 'h.created_at')
+                ->orderByDesc('pe.id')->limit(1);
+        };
+        $nextAnswer = function ($q) {
+            $q->select('ne.selected_answer')
+                ->from('learning_events as ne')
+                ->whereColumn('ne.quiz_session_id', 'h.quiz_session_id')
+                ->whereColumn('ne.question_id', 'h.question_id')
+                ->whereIn('ne.event_type', ['select', 'revise'])
+                ->whereColumn('ne.created_at', '>', 'h.created_at')
+                ->orderBy('ne.id')->limit(1);
+        };
+        $nextCorrect = function ($q) {
+            $q->select('ne.is_correct')
+                ->from('learning_events as ne')
+                ->whereColumn('ne.quiz_session_id', 'h.quiz_session_id')
+                ->whereColumn('ne.question_id', 'h.question_id')
+                ->whereIn('ne.event_type', ['select', 'revise'])
+                ->whereColumn('ne.created_at', '>', 'h.created_at')
+                ->orderBy('ne.id')->limit(1);
+        };
+
+        $base = DB::table('learning_events as h')
+            ->leftJoin('users as u', 'u.id', '=', 'h.user_id')
+            ->leftJoin('lessons as l', 'l.id', '=', 'h.lesson_id')
+            ->where('h.event_type', 'hint_request')
+            ->when($studentIds !== null, fn ($q) => $q->whereIn('h.user_id', $studentIds))
+            ->when($from, fn ($q) => $q->where('h.created_at', '>=', $from))
+            ->when($to, fn ($q) => $q->where('h.created_at', '<=', $to));
+
+        $total = (clone $base)->count();
+
+        $rows = $base->orderBy('h.id')->limit(self::MAX_ROWS)
+            ->addSelect([
+                'h.id', 'h.created_at', 'u.id as user_id', 'u.name as nama', 'u.school', 'u.grade', 'u.parallel',
+                'h.quiz_session_id', 'l.title as lesson_title', 'h.skill', 'h.question_id', 'h.hint_level_shown',
+                DB::raw("h.payload->>'$.type' as jenis_baris"),
+                DB::raw("h.payload->>'$.source' as sumber"),
+                DB::raw("h.payload->>'$.hint_text' as hint_text"),
+                DB::raw("h.payload->>'$.question_text' as socratic_question_text"),
+                DB::raw("h.payload->>'$.step' as socratic_step"),
+                DB::raw("h.payload->>'$.answer' as socratic_mini_answer"),
+                'prior_answer' => $priorAnswer,
+                'prior_correct' => $priorCorrect,
+                'next_answer' => $nextAnswer,
+                'next_correct' => $nextCorrect,
+            ])
+            ->get()
+            ->map(function ($r) {
+                $jenis = $r->jenis_baris ?: '-';
+                $bantuanTeks = $r->jenis_baris === 'socratic_question_shown'
+                    ? $r->socratic_question_text
+                    : ($r->jenis_baris === 'socratic_mini_answer' ? $r->socratic_mini_answer : $r->hint_text);
+
+                return [
+                    $r->id, (string) $r->created_at, $r->user_id, $r->nama, $r->school, $r->grade, $r->parallel,
+                    $r->quiz_session_id, $r->lesson_title, $r->skill, $r->question_id,
+                    $jenis, $r->hint_level_shown, $r->sumber ?: '-', $r->socratic_step,
+                    $r->prior_answer, $this->yn($r->prior_correct),
+                    $bantuanTeks,
+                    $r->next_answer, $this->yn($r->next_correct),
+                ];
+            })->all();
+
+        return [
+            'name' => 'Log Bantuan Scaffolding',
+            'headers' => [
+                'ID Interaksi', 'Waktu', 'ID Siswa', 'Nama Siswa', 'Sekolah', 'Kelas', 'Paralel',
+                'ID Sesi Kuis', 'Lesson', 'Skill', 'ID Soal',
+                'Jenis Baris', 'Level Bantuan', 'Sumber (rule/llm)', 'Langkah Socratic',
+                'Jawaban Sebelum Bantuan', 'Benar Sebelum?',
+                'Teks Bantuan / Pertanyaan / Jawaban Mini',
+                'Jawaban/Tindakan Sesudah', 'Benar Sesudah?',
+            ],
             'rows' => $rows, 'total' => $total, 'truncated' => $total > self::MAX_ROWS,
         ];
     }
