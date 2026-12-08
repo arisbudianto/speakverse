@@ -8,8 +8,9 @@ class SimpleXlsxWriter
      * @param  list<string>  $headers
      * @param  list<list<string|int|float|null>>  $rows
      */
-    public static function download(string $filename, array $headers, array $rows)
+    public static function download(string $filename, array $headers, array $rows, string $sheetName = 'Hasil Belajar')
     {
+        $sheetNameXml = htmlspecialchars($sheetName, ENT_XML1 | ENT_QUOTES, 'UTF-8');
         $tmp = tempnam(sys_get_temp_dir(), 'xlsx');
         $zip = new \ZipArchive();
         $zip->open($tmp, \ZipArchive::OVERWRITE);
@@ -38,11 +39,11 @@ XML);
 </Relationships>
 XML);
 
-        $zip->addFromString('xl/workbook.xml', <<<'XML'
+        $zip->addFromString('xl/workbook.xml', <<<XML
 <?xml version="1.0" encoding="UTF-8"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheets>
-    <sheet name="Hasil Belajar" sheetId="1" r:id="rId1"/>
+    <sheet name="{$sheetNameXml}" sheetId="1" r:id="rId1"/>
   </sheets>
 </workbook>
 XML);

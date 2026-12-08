@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AssessmentSubmission;
+use App\Models\LearningEvent;
 use App\Models\User;
 use App\Models\VocabularyPretestResult;
+use App\Support\SimpleXlsxWriter;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -420,6 +422,80 @@ class AnalyticsController extends Controller
 
             'completed_lessons' => $user->lessonProgress->count(),
         ];
+    }
+
+    /**
+     * Menu "Unduh Log Pembelajaran" — ekspor SELURUH baris
+     * learning_events (satu baris = satu aksi siswa: start, select,
+     * revise, hint_request, submit, abandon) ke satu file .xlsx.
+     *
+     * Ini dump mentah, bukan agregasi — dipakai untuk kebutuhan riset
+     * (lih. analisis BKT/wheel-spinning/SRL di naskah publikasi) yang
+     * butuh data per-aksi, bukan rata-rata per siswa seperti export
+     * di Staff\ClassResultsController.
+     *
+     * Opsional filter via query string: ?from=YYYY-MM-DD&to=YYYY-MM-DD
+     * supaya admin bisa membatasi rentang waktu untuk file yang lebih
+     * kecil (tabel ini tumbuh terus, append-only, bisa sangat besar).
+     */
+    public function exportLogs(Request $request)
+    {
+        $query = LearningEvent::query()
+            ->with(['user:id,name,email,school,major,grade,parallel', 'lesson:id,title'])
+            ->orderBy('created_at')
+            ->orderBy('id');
+
+        if ($from = $request->query('from')) {
+            $query->whereDate('created_at', '>=', $from);
+        }
+
+        if ($to = $request->query('to')) {
+            $query->whereDate('created_at', '<=', $to);
+        }
+
+        $headers = [
+            'ID Log', 'Waktu', 'Sesi Kuis', 'Nama Siswa', 'Email',
+            'Sekolah', 'Jurusan', 'Kelas', 'Paralel',
+            'Skill', 'Unit/Lesson', 'ID Soal', 'Jenis Event',
+            'Jawaban Dipilih', 'Benar?', 'Level Hint Ditampilkan',
+            'Percobaan ke-', 'Waktu Respons (ms)',
+            'Kode Error', 'Confidence Error', 'Classifier Error',
+        ];
+
+        $rows = [];
+
+        // cursor() supaya tidak memuat seluruh tabel ke memori
+        // sekaligus lewat Eloquent hydration penuh — tabel ini
+        // append-only dan bisa jadi sangat besar seiring waktu.
+        foreach ($query->cursor() as $event) {
+            $rows[] = [
+                $event->id,
+                optional($event->created_at)->format('Y-m-d H:i:s'),
+                $event->quiz_session_id,
+                $event->user->name ?? '(terhapus)',
+                $event->user->email ?? '-',
+                $event->user->school ?? '-',
+                $event->user->major ?? '-',
+                $event->user->grade ?? '-',
+                $event->user->parallel ?? '-',
+                $event->skill,
+                $event->lesson->title ?? '-',
+                $event->question_id,
+                $event->event_type,
+                $event->selected_answer,
+                $event->is_correct === null ? '-' : ($event->is_correct ? 'Benar' : 'Salah'),
+                $event->hint_level_shown,
+                $event->attempt_no,
+                $event->response_ms,
+                $event->error_code,
+                $event->error_confidence,
+                $event->classifier,
+            ];
+        }
+
+        $name = 'log-pembelajaran-speakverse-'.now()->format('Ymd-His').'.xlsx';
+
+        return SimpleXlsxWriter::download($name, $headers, $rows, 'Log Pembelajaran');
     }
 
     /**

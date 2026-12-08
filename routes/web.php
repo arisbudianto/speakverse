@@ -795,6 +795,11 @@ Route::middleware([
             [AnalyticsController::class, 'index']
         )->name('admin.analytics');
 
+        Route::get(
+            '/analytics/export-logs',
+            [AnalyticsController::class, 'exportLogs']
+        )->name('admin.analytics.export-logs');
+
         });
 
 
