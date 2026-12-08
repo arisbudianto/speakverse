@@ -27,6 +27,7 @@ use App\Http\Controllers\Admin\LearningAnalyticsBehaviorController;
 use App\Http\Controllers\Admin\LearningAnalyticsRiskController;
 use App\Http\Controllers\Admin\LearningAnalyticsResearchController;
 use App\Http\Controllers\Admin\LearningAnalyticsCohortController;
+use App\Http\Controllers\Admin\LearningLogExportController;
 use App\Http\Controllers\Staff\ClassAnalyticsController;
 use App\Http\Controllers\StudentProgressController;
 use App\Http\Controllers\Admin\UserController;
@@ -859,6 +860,14 @@ Route::middleware([
         Route::post('/learning-analytics/interventions/bulk', [LearningAnalyticsRiskController::class, 'bulkIntervention'])->name('admin.la.interventions.bulk');
         Route::get('/learning-analytics/report', [\App\Http\Controllers\Admin\LearningAnalyticsReportController::class, 'show'])->name('admin.la.report');
         Route::get('/learning-analytics/method', [LearningAnalyticsResearchController::class, 'methodology'])->name('admin.la.method');
+
+        /*
+        |--------------------------------------------------------------------------
+        | Download Log — ekspor mentah seluruh proses belajar (operasional admin)
+        |--------------------------------------------------------------------------
+        */
+        Route::get('/learning-logs', [LearningLogExportController::class, 'index'])->name('admin.learning-logs.index');
+        Route::get('/learning-logs/export', [LearningLogExportController::class, 'export'])->name('admin.learning-logs.export');
 
         });
 
