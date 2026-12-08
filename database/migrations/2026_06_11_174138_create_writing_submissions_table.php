@@ -18,7 +18,7 @@ return new class extends Migration
                 ->constrained()
                 ->cascadeOnDelete();
 
-            $table->foreignId('writing_question_id')
+            $table->foreignId('writing_material_id')
                 ->constrained()
                 ->cascadeOnDelete();
 

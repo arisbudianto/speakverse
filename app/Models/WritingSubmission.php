@@ -11,7 +11,7 @@ class WritingSubmission extends Model
 
     protected $fillable = [
         'user_id',
-        'writing_question_id',
+        'writing_material_id',
         'answer',
 
         'orientation_score',
@@ -34,11 +34,11 @@ class WritingSubmission extends Model
         return $this->belongsTo(User::class);
     }
 
-    public function question()
+    public function material()
     {
         return $this->belongsTo(
-            WritingQuestion::class,
-            'writing_question_id'
+            WritingMaterial::class,
+            'writing_material_id'
         );
     }
 }

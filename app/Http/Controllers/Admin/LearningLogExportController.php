@@ -214,7 +214,7 @@ class LearningLogExportController extends Controller
     {
         $base = DB::table('writing_submissions as w')
             ->leftJoin('users as u', 'u.id', '=', 'w.user_id')
-            ->leftJoin('writing_questions as wq', 'wq.id', '=', 'w.writing_question_id')
+            ->leftJoin('writing_materials as wm', 'wm.id', '=', 'w.writing_material_id')
             ->when($studentIds !== null, fn ($q) => $q->whereIn('w.user_id', $studentIds))
             ->when($from, fn ($q) => $q->where('w.created_at', '>=', $from))
             ->when($to, fn ($q) => $q->where('w.created_at', '<=', $to));
@@ -223,17 +223,17 @@ class LearningLogExportController extends Controller
 
         $rows = $base->orderBy('w.id')->limit(self::MAX_ROWS)->get([
             'w.id', 'w.created_at', 'w.submitted_at', 'u.name as nama', 'u.school', 'u.grade', 'u.parallel',
-            'wq.question as soal', 'w.answer', 'w.orientation_score', 'w.complication_score',
+            'wm.title as materi', 'w.answer', 'w.orientation_score', 'w.complication_score',
             'w.resolution_score', 'w.organization_score', 'w.mechanics_score', 'w.final_score', 'w.feedback',
         ])->map(fn ($r) => [
             $r->id, (string) $r->created_at, (string) ($r->submitted_at ?? ''), $r->nama, $r->school, $r->grade, $r->parallel,
-            $r->soal, $r->answer, $r->orientation_score, $r->complication_score,
+            $r->materi, $r->answer, $r->orientation_score, $r->complication_score,
             $r->resolution_score, $r->organization_score, $r->mechanics_score, $r->final_score, $r->feedback,
         ])->all();
 
         return [
             'name' => 'Latihan Writing',
-            'headers' => ['ID', 'Dibuat', 'Dikirim', 'Nama Siswa', 'Sekolah', 'Kelas', 'Paralel', 'Soal', 'Jawaban', 'Orientation', 'Complication', 'Resolution', 'Organization', 'Mechanics', 'Skor Akhir', 'Feedback'],
+            'headers' => ['ID', 'Dibuat', 'Dikirim', 'Nama Siswa', 'Sekolah', 'Kelas', 'Paralel', 'Materi', 'Jawaban', 'Orientation', 'Complication', 'Resolution', 'Organization', 'Mechanics', 'Skor Akhir', 'Feedback'],
             'rows' => $rows, 'total' => $total, 'truncated' => $total > self::MAX_ROWS,
         ];
     }
