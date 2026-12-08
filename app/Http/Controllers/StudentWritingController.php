@@ -148,8 +148,8 @@ class StudentWritingController extends Controller
             'user_id' =>
                 Auth::id(),
 
-            'writing_material_id' =>
-                $material->id,
+            'writing_question_id' =>
+                $question?->id,
 
             'answer' =>
                 $studentAnswer,
